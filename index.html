@@ -103,7 +103,9 @@ button.primary,button.secondary,button.danger{border:0;border-radius:11px;paddin
 </section>
 
 <section id="page-reports" class="hidden">
- <div class="panel"><h2>ملخص المخزون</h2><div id="reportSummary"></div></div>
+ <div class="panel"><h2>تقرير الأرباح والمبيعات</h2><div class="grid2"><div><label>الفترة</label><select id="reportPeriod"><option value="all">كل الحركات المسجلة</option><option value="day">اليوم</option><option value="month">هذا الشهر</option></select></div><div><label>كشف حساب الصنف</label><select id="ledgerProduct"><option value="">اختر صنفاً</option></select></div></div><div id="reportSummary"></div></div>
+ <h2 style="margin-top:18px">كشف حركة الصنف</h2><div id="ledgerList"></div>
+ <h2 style="margin-top:18px">ملخص المخزون</h2><div id="stockSummary" class="panel"></div>
  <h2 style="margin-top:18px">الأصناف التي تحتاج متابعة</h2><div id="lowList"></div>
 </section>
 
@@ -168,9 +170,24 @@ function renderTakes(){
 }
 function renderReports(){
  const total=db.products.reduce((s,p)=>s+p.qty*p.buy,0),retail=db.products.reduce((s,p)=>s+p.qty*p.sell,0);
- $('reportSummary').innerHTML=`<p>عدد الأصناف: <b>${db.products.length}</b></p><p>قيمة المخزون بسعر الشراء: <b class="total">${money(total)}</b></p><p>قيمة المخزون بسعر البيع: <b>${money(retail)}</b></p><p>فرق القيمة النظري: <b>${money(retail-total)}</b></p><p class="muted">القيمة الأخيرة تقديرية وليست ربحاً محققاً؛ لا تشمل المصاريف أو اختلاف أسعار الشراء.</p>`;
+ const period=$('reportPeriod').value;
+ const now=new Date();
+ const filtered=db.moves.filter(m=>{if(!m.createdAt)return period==='all';const d=new Date(m.createdAt);return period==='all'||(period==='day'&&d.toDateString()===now.toDateString())||(period==='month'&&d.getFullYear()===now.getFullYear()&&d.getMonth()===now.getMonth())});
+ const sales=filtered.filter(m=>m.type==='sale');
+ const revenue=sales.reduce((s,m)=>s+m.qty*m.price,0);
+ const cost=sales.reduce((s,m)=>s+m.qty*(m.costPerUnit??(product(m.productId)?.buy??0)),0);
+ const profit=revenue-cost;
+ const oldSales=sales.filter(m=>m.costPerUnit===undefined).length;
+ $('reportSummary').innerHTML=`<p>عدد عمليات البيع: <b>${sales.length}</b></p><p>إجمالي المبيعات: <b>${money(revenue)}</b></p><p>تكلفة البضاعة المباعة: <b>${money(cost)}</b></p><p>الربح الإجمالي التقديري: <b class="total">${money(profit)}</b></p>${oldSales?`<p class="muted">تنبيه: ${oldSales} عملية بيع قديمة لا تحتوي تكلفة محفوظة، لذلك حُسبت تكلفتها بسعر الشراء الحالي للصنف وقد لا تعكس التكلفة التاريخية.</p>`:''}<p class="muted">الربح لا يشمل الإيجار أو الكهرباء أو أي مصاريف أخرى.</p>`;
+ $('stockSummary').innerHTML=`<p>عدد الأصناف: <b>${db.products.length}</b></p><p>قيمة المخزون بسعر الشراء: <b class="total">${money(total)}</b></p><p>قيمة المخزون بسعر البيع: <b>${money(retail)}</b></p>`;
  const low=db.products.filter(p=>p.qty<=p.min);
  $('lowList').innerHTML=low.length?low.map(p=>`<div class="item"><strong>${esc(p.name)}</strong><p>المتبقي ${qty(p.qty)} ${esc(p.unit)} — حد التنبيه ${qty(p.min)}</p></div>`).join(''):'<div class="empty">لا توجد أصناف عند حد التنبيه حالياً.</div>';
+ const selected=$('ledgerProduct').value;
+ $('ledgerProduct').innerHTML='<option value="">اختر صنفاً</option>'+db.products.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('');
+ $('ledgerProduct').value=selected;
+ const pid=$('ledgerProduct').value;
+ const entries=db.moves.filter(m=>m.productId===pid).slice().reverse();
+ $('ledgerList').innerHTML=pid?(entries.length?entries.map(m=>`<div class="item"><div class="itemtop"><strong>${m.type==='sale'?'بيع':'شراء'} — ${esc(m.name)}</strong><span class="pill">${m.type==='sale'?'خصم من المخزون':'إضافة للمخزون'}</span></div><p>الكمية: ${qty(m.qty)} ${esc(m.unit)} · سعر الوحدة: ${money(m.price)} · الإجمالي: <b>${money(m.qty*m.price)}</b>${m.type==='sale'?` · تكلفة الوحدة: ${money(m.costPerUnit??(product(m.productId)?.buy??0))}`:''}<br>${esc(m.date)}${m.note?' · '+esc(m.note):''}</p></div>`).join(''):'<div class="empty">لا توجد حركات لهذا الصنف.</div>'):'<div class="empty">اختر صنفاً لعرض كشف حسابه.</div>';
 }
 function clearForm(){['editId','pName','pCategory'].forEach(id=>$(id).value='');$('pUnit').value='حبة';$('pQty').value='0';$('pMin').value='0';$('pBuy').value='0';$('pSell').value='0';$('productFormTitle').textContent='إضافة صنف جديد';$('saveProduct').textContent='حفظ الصنف';$('cancelEdit').classList.add('hidden')}
 $('saveProduct').onclick=()=>{
@@ -185,6 +202,7 @@ window.editProduct=id=>{const p=product(id);if(!p)return;$('editId').value=p.id;
 window.deleteProduct=id=>{const p=product(id);if(!p)return;if(!confirm('حذف الصنف '+p.name+'؟'))return;db.products=db.products.filter(x=>x.id!==id);save()};
 $('cancelEdit').onclick=clearForm;
 $('searchProducts').oninput=renderProducts;
+$('reportPeriod').onchange=renderReports;$('ledgerProduct').onchange=renderReports;
 function updateMovePrice(){const p=product($('mProduct').value);$('mPrice').placeholder=p?( $('mType').value==='sale'?p.sell:p.buy )+' ₪ — السعر المسجل':''}
 $('mProduct').onchange=updateMovePrice;$('mType').onchange=updateMovePrice;
 $('saveMovement').onclick=()=>{
@@ -192,8 +210,9 @@ $('saveMovement').onclick=()=>{
  if(!p)return alert('أضف صنفاً أولاً');if(q<=0)return alert('أدخل كمية صحيحة');
  if(type==='sale'&&q>p.qty)return alert('الكمية المطلوبة أكبر من المخزون المتوفر ('+qty(p.qty)+' '+p.unit+')');
  const price=$('mPrice').value===''?(type==='sale'?p.sell:p.buy):num($('mPrice').value);
- p.qty=type==='sale'?p.qty-q:p.qty+q;
- db.moves.push({id:String(Date.now()),type,productId:p.id,name:p.name,unit:p.unit,qty:q,price,note:$('mNote').value.trim(),date:dateNow()});
+ const costPerUnit=p.buy;
+ if(type==='purchase'){const newQty=p.qty+q;p.buy=newQty>0?((p.qty*p.buy)+(q*price))/newQty:p.buy;p.qty=newQty}else p.qty-=q;
+ db.moves.push({id:String(Date.now()),type,productId:p.id,name:p.name,unit:p.unit,qty:q,price,costPerUnit:type==='sale'?costPerUnit:undefined,note:$('mNote').value.trim(),date:dateNow(),createdAt:new Date().toISOString()});
  $('mQty').value='';$('mPrice').value='';$('mNote').value='';save();alert('تم تسجيل الحركة وتحديث المخزون');
 };
 function updateTakeCurrent(){const p=product($('tProduct').value);$('tCurrent').value=p?qty(p.qty)+' '+p.unit:''}
