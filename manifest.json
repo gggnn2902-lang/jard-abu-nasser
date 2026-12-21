@@ -1,0 +1,13 @@
+{
+  "name": "جرد أبو ناصر",
+  "short_name": "جرد أبو ناصر",
+  "description": "برنامج جرد المحل وإدارة المخزون",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#14532d"
+}
