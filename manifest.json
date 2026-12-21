@@ -1,0 +1,11 @@
+{
+  "name": "جرد أبو ناصر",
+  "short_name": "جرد أبو ناصر",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f7f5",
+  "theme_color": "#14532d"
+}
